@@ -2,7 +2,7 @@
 
 离开工位后，想知道测试跑完没有？打开手机浏览器，找到 Mac 上那条 Codex 对话，看看最新进展，再发一句「只重跑失败的用例，先别改代码」。回来时，记录还在原来的对话里。
 
-**[下载 Mac 版](#2-安装-pocket) · [首次连接](#首次连接) · [多台电脑](#多台电脑) · [常见问题](#常见问题) · [详细指南](docs/guide.md)**
+**[下载 Mac 版](https://github.com/peiliangauto/codex-pocket/releases/latest) · [首次连接](#首次连接) · [多台电脑](#多台电脑) · [常见问题](#常见问题) · [详细指南](docs/guide.md)**
 
 <p align="center">
   <img src="docs/images/conversations.png" width="31%" alt="按标题或项目搜索已有对话">
@@ -31,7 +31,7 @@ Pocket 是非官方的 macOS 工具。它从 Mac 本地读取 Codex 历史，通
 
 ### 2. 安装 Pocket
 
-打开仓库首页右侧的 **Releases**，在最新版的 **Assets** 里下载 **`Pocket.zip`**。解压后，把 `Pocket.app` 拖进「应用程序」再打开。GitHub 自动生成的 Source code 压缩包仅含源码。
+打开仓库首页右侧的 [Releases](https://github.com/peiliangauto/codex-pocket/releases/latest)，在最新版的 **Assets** 里下载 **`Pocket.zip`**。解压后，把 `Pocket.app` 拖进「应用程序」再打开。GitHub 自动生成的 Source code 压缩包仅含源码。
 
 如需校验文件，下载同一版本的 `SHA256SUMS.txt`，在两个文件所在目录运行 `shasum -a 256 -c SHA256SUMS.txt`，确认显示 `Pocket.zip: OK`。
 
@@ -84,7 +84,7 @@ Pocket 是非官方的 macOS 工具。它从 Mac 本地读取 Codex 历史，通
 安装 Xcode Command Line Tools，在仓库根目录运行以下命令。
 
 ```sh
-./build.sh
+bash build.sh
 open dist/Pocket.app
 ```
 

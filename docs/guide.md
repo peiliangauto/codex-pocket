@@ -71,13 +71,13 @@ defaults write local.pocket.codexrelay PanelHosts -array-add air.example.ts.net:
 
 ## 构建与测试
 
-进入 Pocket 源码目录，装好 Xcode Command Line Tools 后运行 `./build.sh`。构建结果是 dist/Pocket.app 和 dist/Pocket.zip。重新构建或更换副本后可能要重新授予辅助功能权限。
+进入 Pocket 源码目录，装好 Xcode Command Line Tools 后运行 `bash build.sh`。构建结果是 dist/Pocket.app 和 dist/Pocket.zip。重新构建或更换副本后可能要重新授予辅助功能权限。
 
 测试需要 Python 3、Node.js、playwright-core 和本机 Google Chrome。在仓库根目录安装仅供测试使用的依赖并运行测试。
 
 ```sh
 npm install --prefix .build/test-deps --no-save --package-lock=false playwright-core
-NODE_PATH="$PWD/.build/test-deps/node_modules" ./Tests/run.sh
+NODE_PATH="$PWD/.build/test-deps/node_modules" bash Tests/run.sh
 ```
 
 脚本使用 .build/fixture 下的模拟数据库、独立端口 18732 和模拟桌面输入，覆盖配对、旧版迁移、重开浏览器、网络中断后自动重连、撤销、权限校验、输入框匹配、图片收发和预览、翻页、新建、续聊和退出。它无法验证真实 ChatGPT 的辅助功能和手机网络。
