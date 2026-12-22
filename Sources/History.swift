@@ -130,7 +130,7 @@ struct History {
         return Int64(row.first?.first ?? "") ?? -1
     }
     // Only an event after this request's cursor can confirm delivery.
-    func matchingUser(_ db:Reader,_ id:String,after:Int64,hash:String,imageCount:Int=0) throws -> String? {
+    func matchingUser(_ db:Reader,_ id:String,after:Int64,hash:String,imageCount:Int=0,clientID:String?=nil) throws -> String? {
         let rows = try db.rows("""
             SELECT rollout_ordinal,item_json FROM thread_items
             WHERE thread_id=? AND item_type='userMessage' AND rollout_ordinal>?
@@ -138,6 +138,7 @@ struct History {
             """,[id,String(after)])
         for row in rows {
             if let obj = try? JSONSerialization.jsonObject(with:Data(row[1].utf8)) as? Object,
+               clientID == nil || obj["clientId"] as? String == clientID,
                Self.images(obj).count==imageCount,digest(normalized(Self.input(obj))) == hash {return row[0]}
         }
         return nil

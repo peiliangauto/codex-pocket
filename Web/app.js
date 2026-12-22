@@ -352,9 +352,10 @@ function controls(){
   const chat=state.chats.find(c=>c.id===current)
   const note=preparing?'正在处理图片…':pending?(here?'正在跟踪这条消息，不会自动重发':'另一条消息正在确认，请稍候'):loading?'正在读取…':chat?.archived?'已归档，仅可阅读':
     state.hasRoutes===false?'请在 Mac 更新 ChatGPT 并打开 Codex 对话，当前仅可阅读':
-    !state.trusted?'请在 Mac 上允许 Pocket 使用辅助功能':state.locked?'Mac 已锁定，暂时无法发送':
+    state.locked&&!state.lockedSend?'Mac 已锁定，请在这台 Mac 的 Pocket 开启锁屏发送':
+    !state.locked&&!state.trusted?'请在 Mac 上允许 Pocket 使用辅助功能':
     status==='inProgress'?'Codex 正在工作，结束后可继续发送':current==='new'&&!$('folder').value?'请先在 Mac 打开一个项目':''
-  $('notice').textContent=note
+  $('notice').textContent=note||(state.locked&&state.lockedSend?'锁屏发送 · 使用本机 Codex 队列，需人工审批时请回到 Mac':'')
   $('send').disabled=!!note||(!photos.length&&!$('draft').value.trim())
   $('attach').disabled=here||preparing||photos.length>=4||!!chat?.archived
   $('folder').disabled=$('draft').disabled=here
@@ -432,7 +433,7 @@ async function loadPage(older=false){
     anchor.remove()
   }else{photoObserver.disconnect();box.replaceChildren();$('earlier').hidden=!page.more}
   box.append(...page.messages.map(message))
-  $('status').textContent=({inProgress:'已发送 · 正在等待 Codex 回复…',failed:'本轮执行失败，请在 Mac 上查看详情。',interrupted:'本轮已中断'})[status]||(!box.children.length?'暂无文字消息':'')
+  $('status').textContent=page.backgroundAlert||({inProgress:'已发送 · 正在等待 Codex 回复…',failed:'本轮执行失败，请在 Mac 上查看详情。',interrupted:'本轮已中断'})[status]||(!box.children.length?'暂无文字消息':'')
   if(nearEnd||initial)flow.scrollTop=flow.scrollHeight
 }
 $('earlier').onclick=()=>loadPage(true).catch(e=>error(e.message))
@@ -498,7 +499,7 @@ $('compose').onsubmit=async e=>{
   paintPending();resize();$('flow').scrollTop=$('flow').scrollHeight
   try {
     const {id,text,folder,nonce}=item
-    accept(item,await api('send',{id,text,folder,nonce,receipts:true,photos:item.photos.map(s=>s.split(',')[1])}))
+    accept(item,await api('send',{id,text,folder,nonce,receipts:true,background:!!state.locked&&!!state.lockedSend,photos:item.photos.map(s=>s.split(',')[1])}))
   }catch(e){
     if(pending!==item)return
     if(e.rejected)accept(item,{phase:'failed',error:e.message})

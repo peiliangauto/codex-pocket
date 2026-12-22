@@ -104,6 +104,38 @@ waiting.action="点击发送"
 waiting.submittedAt=Date().addingTimeInterval(-13)
 let unconfirmed=waiting.check(history)
 try check(unconfirmed["phase"] as? String=="entered" && unconfirmed["confirmed"] as? Bool==false && (unconfirmed["step"] as? String)?.contains("点击发送")==true,"unconfirmed button press stays pending")
+try check(LocalCodex.validBinding(digest("desktop|cli")) && !LocalCodex.validBinding(nil) &&
+          !LocalCodex.validBinding(String(repeating:"a",count:64)), "stored binding matches actual app format")
+// Verify the locked path never falls back to UI or starts a different item.
+let lockedID=chats[0].id, requestID=UUID().uuidString
+for scenario in ["ok","wrong-directory","other-thread","busy","pending","disconnected","denied","disabled","start-lost"] {
+    var calls=[String]()
+    do {
+        let result=try LocalQueue.submit(id:lockedID,folder:dir.path,text:"test",photos:[],nonce:requestID,rpc:{ method,params in
+            calls.append(method)
+            precondition(params["threadId"] as? String==lockedID)
+            if method=="thread/queue/list" {return ["data":scenario=="pending" ? [["id":"other"]] : []]}
+            if method=="thread/resume" && scenario=="busy" {throw LocalCodex.Rejection.busy}
+            if method=="thread/queue/add" {
+                if scenario=="disconnected" {throw Failure("lost response")}
+                if scenario=="denied" {throw LocalCodex.Rejection.other}
+                return ["queuedSubmission":["id":"mine","clientUserMessageId":requestID]]
+            }
+            if method=="thread/queue/start" {
+                precondition(params["queuedSubmissionId"] as? String=="mine")
+                if scenario=="start-lost" {throw Failure("lost response")}
+                return ["turn":["id":"turn-1"]]
+            }
+            return ["thread":["id":scenario=="other-thread" ? UUID().uuidString : lockedID,
+                             "cwd":scenario=="wrong-directory" ? "/" : dir.path],
+                    "cwd":dir.path,"sandbox":["type":"workspaceWrite"]]
+        },allowed:{scenario != "disabled"},progress:{_ in})
+        try check(["ok","busy","disconnected","start-lost"].contains(scenario) && (result.turn != nil)==(scenario=="ok"),"queue outcome "+scenario)
+        try check(calls.filter{$0=="thread/queue/add"}.count==1 && calls.contains("thread/queue/start")==(["ok","start-lost"].contains(scenario)),"no duplicate "+scenario)
+    } catch {
+        try check(["wrong-directory","other-thread","pending","denied","disabled"].contains(scenario) && !calls.contains("thread/queue/start") && (scenario=="denied" || !calls.contains("thread/queue/add")),"blocked "+scenario)
+    }
+}
 let peers:Object=[
     "mac":["OS":"macOS","UserID":1,"DNSName":"mini.tailtest.ts.net."],
     "other":["OS":"macOS","UserID":2,"DNSName":"other.tailtest.ts.net."],

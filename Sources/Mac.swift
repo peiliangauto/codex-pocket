@@ -6,7 +6,7 @@ func tailPath() -> String? {
 }
 func readStatus(_ path:String,_ args:[String]) throws -> Object {
     let p=Process(),pipe=Pipe()
-    p.executableURL=URL(fileURLWithPath:path);p.arguments=args
+    p.executableURL=URL(fileURLWithPath:path);p.environment=ProcessInfo.processInfo.environment.merging(["TAILSCALE_BE_CLI":"1"]){_,new in new};p.arguments=args
     p.standardOutput=pipe;p.standardError=FileHandle.nullDevice
     try p.run()
     DispatchQueue.global().asyncAfter(deadline:.now()+10){ if p.isRunning { p.terminate() } }
@@ -75,6 +75,7 @@ final class Controller:NSObject,NSApplicationDelegate {
     var refreshTimer:Timer?
     let title=NSTextField(labelWithString:"Pocket"), subtitle=NSTextField(labelWithString:"")
     let network=NSTextField(wrappingLabelWithString:"正在启动本机服务…")
+    let lockedSwitch=NSButton(checkboxWithTitle:"允许锁屏发送",target:nil,action:nil)
     let statusLine=NSTextField(wrappingLabelWithString:"等待手机发送消息")
     let auth=NSTextField(labelWithString:""), address=NSTextField(labelWithString:"")
     let image=NSImageView(),code=NSTextField(labelWithString:""),hint=NSTextField(wrappingLabelWithString:"")
@@ -114,8 +115,9 @@ final class Controller:NSObject,NSApplicationDelegate {
         auth.textColor = .secondaryLabelColor;put(auth,28,373,495,21)
         button(security,"允许辅助功能",#selector(allow),21,404,136)
         button(local,"本机预览",#selector(preview),161,404,113)
-        let tip=NSTextField(labelWithString:"关窗继续运行 · ⌘Q 停止服务")
-        tip.font = .systemFont(ofSize:12);tip.textColor = .secondaryLabelColor;put(tip,314,413,212,20)
+        lockedSwitch.state=LocalCodex.enabled ? .on : .off
+        lockedSwitch.target=self;lockedSwitch.action=#selector(toggleLocked)
+        put(lockedSwitch,305,407,203,25)
         statusLine.font = .systemFont(ofSize:12,weight:.medium)
         statusLine.isSelectable=true;put(statusLine,28,447,499,55)
         w.center();w.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
@@ -147,7 +149,7 @@ final class Controller:NSObject,NSApplicationDelegate {
             let count=self.relay.sessions.values.filter{$0>self.relay.now}.count
             DispatchQueue.main.async {
                 self.statusLine.stringValue=summary
-                self.auth.stringValue="已配对 \(count) 台  ·  "+(!self.relay.history.hasRoutes ? "仅可阅读，请更新 ChatGPT 并打开 Codex 对话" : AXIsProcessTrusted() ? "可发送，请保持 Mac 唤醒并解锁":"当前仅可阅读，发送需允许辅助功能")
+                self.auth.stringValue="已配对 \(count) 台  ·  "+(LocalCodex.enabled && LocalCodex.screenLocked ? "锁屏发送已开启 · 本机 Codex 队列" : !self.relay.history.hasRoutes ? "仅可阅读，请更新 ChatGPT 并打开 Codex 对话" : AXIsProcessTrusted() ? "可发送，请保持 Mac 唤醒并解锁":"当前仅可阅读，发送需允许辅助功能")
                 if self.link.isEmpty {
                     self.image.image=nil;self.code.stringValue="";self.showingPairCode=false
                 } else if (expired && self.showingPairCode) || self.image.image==nil {
@@ -157,6 +159,25 @@ final class Controller:NSObject,NSApplicationDelegate {
                     self.image.image=qrImage(self.link)
                     self.code.stringValue="固定入口"
                 }
+            }
+        }
+    }
+    @objc func toggleLocked(){
+        if lockedSwitch.state == .off {
+            UserDefaults.standard.removeObject(forKey:LocalCodex.preference)
+            return
+        }
+        let alert=NSAlert()
+        alert.messageText="允许已配对的手机在锁屏时发起任务？"
+        alert.informativeText="锁屏时使用当前账号的本机 Codex 后台。即使未授予辅助功能，已配对设备也能提交指令。需要人工确认的操作不会由 Pocket 批准。关闭此选项不会取消已提交的任务。"
+        alert.addButton(withTitle:"允许");alert.addButton(withTitle:"取消")
+        guard alert.runModal() == .alertFirstButtonReturn else {lockedSwitch.state = .off;return}
+        lockedSwitch.isEnabled=false
+        DispatchQueue.global().async {
+            let success=(try? LocalCodex.enable()) != nil
+            DispatchQueue.main.async {
+                self.lockedSwitch.isEnabled=true;self.lockedSwitch.state=success ? .on : .off
+                if !success {let error=NSAlert();error.messageText="请更新 ChatGPT、检查 Codex 登录后重试。";error.runModal()}
             }
         }
     }
@@ -178,6 +199,7 @@ final class Controller:NSObject,NSApplicationDelegate {
                 guard let remotePort=info.host.split(separator:":").last else {throw Failure("手机入口地址无效。")}
                 guard !serveConfigs(cfg).contains(where:{ ($0["TCP"] as? Object)?[String(remotePort)] != nil }) else {throw Failure("Tailscale 的 \(remotePort) 端口已占用，未修改原服务。")}
                 let p=Process();p.executableURL=URL(fileURLWithPath:path)
+                p.environment=ProcessInfo.processInfo.environment.merging(["TAILSCALE_BE_CLI":"1"]){_,new in new}
                 p.arguments=["serve","--https=\(remotePort)","http://"+localHost]
                 p.standardInput=FileHandle.nullDevice;p.standardOutput=FileHandle.nullDevice;p.standardError=FileHandle.nullDevice
                 p.terminationHandler={_ in DispatchQueue.main.async {

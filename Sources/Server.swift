@@ -23,6 +23,7 @@ final class Receipt {
     var submittedAt:Date?
     var action="回车"
     var terminal:Object?
+    var backgroundTarget:String?,clientID:String?,backgroundNote:String?
     init(owner:String,id:String,folder:String,text:String,cursor:Int64,chats:[Chat],imageCount:Int) {
         self.owner=owner;self.id=id;self.folder=folder;hash=digest(text)
         self.imageCount=imageCount;self.cursor=cursor;old=id=="new" ? Set(chats.map{$0.id}) : []
@@ -31,11 +32,11 @@ final class Receipt {
         if let result=terminal {return result}
         if !entered {return ["phase":"sending","step":step]}
         do {
-            let candidates=id=="new" ? try history.chats().filter{!old.contains($0.id) && Destination.sameFolder($0.folder,folder)}.map{$0.id} : [id]
+            let candidates=try backgroundTarget.map{[$0]} ?? (id=="new" ? history.chats().filter{!old.contains($0.id) && Destination.sameFolder($0.folder,folder)}.map{$0.id} : [id])
             let db=try history.reader()
             var matches=[Object]()
             for target in candidates {
-                if let key=try history.matchingUser(db,target,after:cursor,hash:hash,imageCount:imageCount) {
+                if let key=try history.matchingUser(db,target,after:cursor,hash:hash,imageCount:imageCount,clientID:clientID) {
                     matches.append(["phase":"confirmed","id":target,"key":key,"confirmed":true])
                 }
             }
@@ -43,6 +44,7 @@ final class Receipt {
         } catch {
             // A delayed or busy local history must never turn a posted Return into a rejection.
         }
+        if let note=backgroundNote {return ["phase":"entered","confirmed":false,"step":note]}
         let delayed=(submittedAt?.timeIntervalSinceNow ?? 0) < -12
         let note=delayed ? "Mac 已请求发送（\(action)），尚未在对话中找到这条消息，请检查 Mac 草稿，勿重复发送。" : "Mac 已请求发送（\(action)） · 等待同步对话"
         return ["phase":"entered","confirmed":false,"step":note]
@@ -55,6 +57,7 @@ final class Relay {
     var host = "", name = Host.current().localizedName ?? "Mac"
     var peers = [Object]()
     let history:History
+    var backgroundAlerts=[String:String]()
     let web:URL
     let file:URL
     var code = "", expiry = Date.distantPast, attempts = 0
@@ -245,7 +248,7 @@ final class Relay {
             let cookieHeader = renew || input["connect"] as? Bool == true
                 ? setCookie(credential,age:max(1,Int((sessions[secret] ?? expires)-now))) : ""
             reply(c,json(["name":name,"peers":peers,"chats":chats.map{$0.object},"projects":history.projects(chats),
-                          "hasRoutes":history.hasRoutes,"trusted":AXIsProcessTrusted(),"locked":locked(),"sending":sending]),cookie:cookieHeader)
+                          "hasRoutes":history.hasRoutes,"trusted":AXIsProcessTrusted(),"locked":locked(),"lockedSend":LocalCodex.enabled && LocalCodex.screenLocked,"sending":sending]),cookie:cookieHeader)
             return
         }
         let chat=chats.first{$0.id==id}
@@ -264,7 +267,9 @@ final class Relay {
         }
         if path=="/read" {
             let before=Int64(input["before"] as? String ?? "") ?? Int64.max
-            reply(c,json(try history.page(id,before:before)));return
+            var page=try history.page(id,before:before)
+            if let alert=backgroundAlerts[id] {page["backgroundAlert"]=alert}
+            reply(c,json(page));return
         }
         guard path=="/send",let raw=input["text"] as? String,
               UUID(uuidString:nonce) != nil else {throw Failure("请求无效")}
@@ -279,31 +284,57 @@ final class Relay {
         guard !sending,receipts[nonce]==nil else {throw Failure("正在发送或请求已处理，请刷新对话。",409)}
         let db=try history.reader()
         if id != "new",try history.status(db,id)=="inProgress" {throw Failure("此对话正在运行，请等回复结束再发送。",409)}
+        let background=input["background"] as? Bool == true
+        guard background==locked() else {throw Failure("Mac 锁屏状态已改变。请刷新后再发。",409)}
+        if background && (!LocalCodex.enabled || !LocalCodex.screenLocked) {
+            throw Failure("请在这台 Mac 的 Pocket 窗口开启锁屏发送。",409)
+        }
         let cursor=try history.userCursor(db,id)
         let receipt=Receipt(owner:secret,id:id,folder:folder,text:text,cursor:cursor,chats:chats,imageCount:photos.count)
+        if background {receipt.step="Mac 已收到，正在连接本机 Codex";receipt.clientID=nonce}
+        backgroundAlerts[id]=nil
         receipts[nonce]=receipt
         lastNonce=nonce
         updateStatus(nonce,receipt.step)
         sending=true
         DispatchQueue.global(qos:.userInitiated).async {
-            let result=Result {try Desktop.send(id,folder,text,photos) { step in
+            let update:(String)->Void={step in
                 self.queue.async {
+                    if step.contains("人工确认") || step.contains("连接已结束") {
+                        self.backgroundAlerts[receipt.backgroundTarget ?? id]=step
+                    }
                     if receipt.step != step {
                         receipt.step=step
                         self.updateStatus(nonce,step)
                     }
                 }
-            }}
+            }
+            let result=Result { () throws -> QueueResult? in
+                if background {
+                    return try LocalCodex.send(history:self.history,id:id,folder:chat?.folder ?? folder,
+                        text:text,photos:photos,nonce:nonce,permitted:{
+                            self.queue.sync {(self.sessions[secret] ?? 0)>self.now && self.receipts[nonce] === receipt}
+                        },progress:update)
+                }
+                try Desktop.send(id,folder,text,photos,update)
+                return nil
+            }
             self.queue.async {
                 self.sending=false
                 switch result {
-                case .success:
+                case .success(let delivery):
                     receipt.entered=true
                     receipt.submittedAt=Date()
-                    receipt.action=receipt.step.contains("点击发送") ? "点击发送" : "回车"
-                    self.updateStatus(nonce,"已请求\(receipt.action)，等待历史记录")
+                    if let delivery=delivery {
+                        receipt.backgroundTarget=delivery.thread
+                        receipt.backgroundNote=delivery.message
+                        self.updateStatus(nonce,delivery.message)
+                    } else {
+                        receipt.action=receipt.step.contains("点击发送") ? "点击发送" : "回车"
+                        self.updateStatus(nonce,"已请求\(receipt.action)，等待历史记录")
+                    }
                 case .failure(let e):
-                    let reason=(e as? Failure)?.message ?? "未能在 Mac 上发送。"
+                    let reason=(e as? Failure)?.message ?? (background ? "本机 Codex 后台不可用，未提交。请检查 ChatGPT 登录与版本。" : "未能在 Mac 上发送。")
                     self.updateStatus(nonce,reason)
                     receipt.terminal=["phase":"failed","error":reason]
                 }

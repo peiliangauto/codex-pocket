@@ -1,5 +1,17 @@
 import Cocoa
 
+if CommandLine.arguments.contains("--enable-locked") || CommandLine.arguments.contains("--check-locked") {
+    do {
+        let client=try LocalCodex()
+        let binding=try client.binding(History())
+        if CommandLine.arguments.contains("--enable-locked") {
+            UserDefaults.standard.set(binding,forKey:LocalCodex.preference)
+            UserDefaults.standard.synchronize()
+        }
+        print("codexLogin=ok lockedSend=\(LocalCodex.enabled && UserDefaults.standard.string(forKey:LocalCodex.preference)==binding)")
+    } catch {print("本机 Codex 后台无法确认登录，请核对 ChatGPT 版本和账号。");exit(1)}
+    exit(0)
+}
 if CommandLine.arguments.contains("--check") {
     do {
         let history=History(),chats=try history.chats()
