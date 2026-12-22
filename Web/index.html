@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#fafbf8">
+<title>Pocket · Codex</title>
+<link rel="stylesheet" href="/app.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="mark" viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#126653" stroke="none"/><path d="M10 11h20v11c0 8-10 10-10 10s-10-2-10-10z" fill="#bff7cd" stroke="none"/><path d="m15 16 4 4-4 4m6 0h4" stroke="#126653" stroke-width="2.4"/></symbol>
+<symbol id="picture" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 4-5 5 6"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="pc" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M2 20h20"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="bubble" viewBox="0 0 24 24"><path d="M4 19.5 5 15a9 8 0 1 1 4 3.5z"/></symbol>
+</svg>
+<main>
+<section id="connecting" role="status">
+<svg class="big"><use href="#mark"/></svg>
+<h1 id="connectionTitle">正在连接 Mac…</h1>
+<p id="connectionHint"></p>
+<button class="primary" id="retry" hidden>立即重试</button>
+</section>
+<section id="login" hidden>
+<svg class="big"><use href="#mark"/></svg>
+<h1>连接你的 Mac</h1>
+<p>在 Mac 的 Pocket 里点「生成配对码」，输入 12 位配对码。以后用同一浏览器打开此网址即可自动连接。</p>
+<form id="pair"><input id="pin" autocomplete="one-time-code" placeholder="XXXX XXXX XXXX" maxlength="16" required aria-label="配对码"><button class="primary">配对并打开</button></form>
+<small>请保持手机与 Mac 连接同一个 Tailscale 网络</small>
+</section>
+<section id="home" hidden>
+<header><svg class="brand"><use href="#mark"/></svg><strong>Pocket</strong><button id="devices" aria-label="切换 Mac"><i></i><span id="machine"></span><span class="switchText">切换</span><svg><use href="#down"/></svg></button></header>
+<div class="bar"><h1>对话</h1><button id="create" class="primary"><svg><use href="#plus"/></svg>新建对话</button></div>
+<label class="search"><svg><use href="#search"/></svg><input type="search" id="query" placeholder="搜索对话或项目" aria-label="搜索"></label>
+<div id="tabs"><button class="active" data-filter="active">最近</button><button data-filter="archived">已归档</button></div>
+<div id="list"></div>
+</section>
+<section id="thread" hidden>
+<header><button id="homeBtn" aria-label="返回"><svg><use href="#back"/></svg></button><div class="grow"><b id="heading"></b><small id="meta"></small></div><button id="switcher" aria-label="切换设备"><svg><use href="#pc"/></svg>切换</button></header>
+<div id="flow"><div id="project"><svg class="big"><use href="#mark"/></svg><h2>开始新对话</h2><p>在这台 Mac 的哪个项目里工作？</p><select id="folder" aria-label="项目目录"></select><small id="path"></small></div><button id="earlier" hidden>查看更早的消息</button><div id="messages"></div><div id="outbox" aria-live="polite" hidden></div><div id="status"></div></div>
+<footer><button id="resolve" hidden>已核对历史，停止跟踪</button><small id="notice" role="status"></small><section id="tray" hidden></section><form id="compose"><input id="files" type="file" accept="image/*" multiple hidden><button type="button" id="attach" aria-label="添加图片"><svg><use href="#picture"/></svg></button><textarea id="draft" rows="1" aria-label="消息" placeholder="给 Codex 发消息…"></textarea><button class="primary" id="send" aria-label="发送"><svg><use href="#arrow"/></svg></button></form></footer>
+</section>
+<div id="error" hidden role="alert"></div>
+<dialog id="viewer"><button id="closePhoto">关闭</button><img id="large" alt="大图"></dialog>
+<dialog id="sheet"><div class="bar"><h2>切换 Mac</h2><button id="dismiss">完成</button></div><div id="links"></div><p>每台 Mac 首次使用时单独配对。绿点表示 Tailscale 在线，发送权限由各台 Mac 管理。</p><button id="logout">取消本机配对</button></dialog>
+</main>
+<section id="workspace" hidden>
+<nav><button id="returnHost"><svg><use href="#back"/></svg><span></span></button><strong id="remoteName"></strong></nav>
+<div id="panelWait" role="status"><h2 id="panelTitle"></h2><p id="panelHint"></p><button id="panelRetry" class="primary" hidden>重试</button></div>
+</section>
+</body>
+</html>
